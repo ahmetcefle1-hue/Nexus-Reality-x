@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: nexus-reality
+    runtime: static
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self)

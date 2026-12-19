@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>NEXUS REALITY</title>
+<meta name="claude:search" content="NEXUS REALITY is a spatial desktop in the browser. Open websites, images and videos in floating windows and move or resize them with webcam hand tracking, or with mouse and touch. Dark holographic neon look, three workspaces, a small Neon Catch game. Similar to a Vision Pro style spatial computer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--c:#0a6cff;--v:#7a3cff;--bg:#eef3fb;--g:rgba(255,255,255,.8);--t:#0b1630;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--t);font:13px "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;perspective:1200px;background:radial-gradient(ellipse at 50% 120%,#cfd9ff 0,#eef3fb 65%)}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.22}
+canvas#hc{position:fixed;inset:0;pointer-events:none;z-index:9000}
+#zone{position:fixed;border:1px dashed var(--c);box-shadow:0 0 18px var(--c) inset;pointer-events:none;inset:8% 6%;border-radius:18px;opacity:.35}
+.win{position:absolute;background:var(--g);border:1px solid var(--c);border-radius:12px;box-shadow:0 4px 24px rgba(10,108,255,.28);backdrop-filter:blur(10px);display:flex;flex-direction:column;transform-origin:0 0;min-width:180px;min-height:120px}
+.win.grab{box-shadow:0 0 38px var(--v);border-color:var(--v)}
+.bar{display:flex;align-items:center;gap:4px;padding:5px 8px;cursor:grab;touch-action:none;font-size:12px;border-bottom:1px solid rgba(0,229,255,.3)}
+.bar span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+button,select,input{font:inherit;color:var(--t);background:rgba(0,229,255,.1);border:1px solid var(--c);border-radius:8px;padding:6px 10px}
+.bar button{padding:2px 7px}
+.body{flex:1;position:relative;overflow:hidden;border-radius:0 0 12px 12px}
+.body iframe,.body img,.body video,.body canvas{width:100%;height:100%;border:0;background:#fff;object-fit:contain;display:block}
+.body img,.body video,.body canvas{background:#000}
+.rs{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,var(--c) 50%);z-index:3;border-radius:0 0 12px 0}
+.note{position:absolute;inset:auto 0 0 0;background:rgba(255,255,255,.95);padding:6px 8px;font-size:11px;z-index:2}
+.min .body,.min .rs{display:none}.min{min-height:0!important;height:auto!important}
+.full{left:0!important;top:0!important;width:100vw!important;height:100vh!important;transform:none!important;z-index:8000!important}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:6px;align-items:center;z-index:9500;flex-wrap:wrap}
+#hud h1{margin:0;font-size:15px;letter-spacing:.3em;color:var(--c);text-shadow:0 0 10px var(--c)}
+#st{padding:3px 8px;border-radius:99px;border:1px solid #f55;font-size:11px}#st.on{border-color:#3f9}
+#dock{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9500;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:96vw;padding:10px;background:var(--g);border:1px solid var(--v);border-radius:16px;backdrop-filter:blur(12px);box-shadow:0 0 24px var(--v)}
+#dock.h{display:none}
+#set{position:fixed;right:8px;top:44px;z-index:9600;background:var(--g);border:1px solid var(--c);border-radius:12px;padding:10px;display:none;width:240px;backdrop-filter:blur(12px)}
+#set label{display:block;margin:6px 0}
+#cur{position:fixed;width:18px;height:18px;margin:-9px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 12px var(--c);z-index:9900;pointer-events:none;display:none}
+#cur.p{background:var(--v);border-color:var(--v)}
+#slogan{position:fixed;top:45%;width:100%;text-align:center;pointer-events:none;opacity:.5;letter-spacing:.35em;font-size:12px}
+#msg{position:fixed;left:8px;bottom:80px;max-width:80vw;z-index:9400;font-size:11px;opacity:.8}
+</style></head><body>
+<div id="stage"></div><video id="v" playsinline muted></video><div id="zone"></div><canvas id="hc"></canvas><div id="cur"></div>
+<div id="hud"><h1>NEXUS REALITY</h1><span id="st">hands: off</span><span id="ws"></span>
+<button id="cam">Start camera</button><button id="mn">Menu</button><button id="sb">Settings</button></div>
+<div id="slogan">YOUR HANDS. YOUR WORLD. YOUR REALITY.</div>
+<div id="msg"></div>
+<div id="set"><b>Settings</b>
+<label>Pinch sensitivity <input id="sens" type="range" min="20" max="60" value="38"></label>
+<label>Movement gain <input id="gain" type="range" min="10" max="20" value="12"></label>
+<label>Neon color <select id="col"><option value="#0a6cff">Blue</option><option value="#7a3cff">Violet</option><option value="#00a3c4">Cyan</option></select></label>
+<label><input type="checkbox" id="skel" checked> Skeleton</label>
+<label><input type="checkbox" id="lm" checked> Landmarks</label>
+<label><input type="checkbox" id="zn" checked> Interaction zone</label>
+<label><input type="checkbox" id="mir" checked> Show camera feed</label>
+<div id="conf">Confidence: –</div></div>
+<div id="dock">
+<button data-a="web">+ Website</button><button data-a="favs">★ Favorites</button><button data-a="img">Images</button>
+<button data-a="vid">Media</button><button data-a="game">Game: Neon Catch</button>
+<button data-a="prev">◀ Workspace</button><button data-a="next">Workspace ▶</button>
+<button data-a="tile">Arrange</button><button data-a="reset">Reset</button></div>
+<input type="file" id="fi" accept="image/*" multiple hidden><input type="file" id="fv" accept="video/*" hidden>
+<script type="module">
+const $=s=>document.querySelector(s),stage=$('#stage'),W=()=>innerWidth,H=()=>innerHeight;
+let S={wins:[],ws:0,fav:[],id:1,z:10};
+try{const j=localStorage.getItem('nx');if(j)S=Object.assign(S,JSON.parse(j))}catch(e){}
+const save=()=>{try{localStorage.setItem('nx',JSON.stringify({...S,wins:S.wins.filter(w=>w.t=='web')}))}catch(e){}};
+const msg=t=>{$('#msg').textContent=t};
+const els=new Map(),gameCtl={};
+function addWin(o){const w={id:S.id++,x:40+Math.random()*80,y:70+Math.random()*60,w:Math.min(520,W()-30),h:Math.min(360,H()-200),s:1,ry:0,ws:S.ws,z:++S.z,...o};
+ if(w.x+w.w>W())w.x=10;S.wins.push(w);build(w);save();return w}
+function build(w){const e=document.createElement('div');e.className='win';e.dataset.id=w.id;
+ e.innerHTML=`<div class="bar"><span>${esc(w.title||w.url||w.t)}</span><button data-b="min">–</button><button data-b="rot">⟲</button><button data-b="full">⛶</button>${w.t=='web'?'<button data-b="tab">↗</button>':''}${w.t=='img'?'<a data-b="dl" download="image.png"><button>⬇</button></a>':''}<button data-b="x">✕</button></div><div class="body"></div><div class="rs"></div>`;
+ const b=e.querySelector('.body');
+ if(w.t=='web'){b.innerHTML=`<iframe src="${esc(w.url)}" referrerpolicy="no-referrer" allow="fullscreen" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe><div class="note">If this stays blank, the site blocks embedding. <a style="color:var(--c)" href="${esc(w.url)}" target="_blank" rel="noopener">Open in new tab</a> <button data-b="n" style="padding:0 6px">hide</button></div>`}
+ else if(w.t=='img'){b.innerHTML=`<img src="${w.url}">`;const a=e.querySelector('[data-b=dl]');a.href=w.url}
+ else if(w.t=='vid')b.innerHTML=`<video src="${w.url}" controls loop></video>`;
+ else if(w.t=='game')game(b,w);
+ stage.appendChild(e);els.set(w.id,e);wire(e,w);paint(w)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function paint(w){const e=els.get(w.id);if(!e)return;e.style.display=w.ws==S.ws?'flex':'none';
+ e.style.width=w.w+'px';e.style.height=w.min?'auto':w.h+'px';e.style.zIndex=w.z;e.classList.toggle('min',!!w.min);e.classList.toggle('full',!!w.full);
+ e.style.transform=`translate(${w.x}px,${w.y}px) scale(${w.s}) rotateY(${w.ry}deg)`;$('#ws').textContent='Workspace '+(S.ws+1)+'/3'}
+const paintAll=()=>S.wins.forEach(paint);
+const front=w=>{w.z=++S.z;paint(w)};
+function wire(e,w){
+ const drag=(el,fn)=>el.addEventListener('pointerdown',ev=>{if(ev.target.closest('button,a'))return;front(w);ev.preventDefault();const sx=ev.clientX,sy=ev.clientY,o={...w};el.setPointerCapture(ev.pointerId);e.querySelector('iframe')&&(e.querySelector('iframe').style.pointerEvents='none');
+  const mv=m=>{fn(o,m.clientX-sx,m.clientY-sy);paint(w)},up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);const f=e.querySelector('iframe');f&&(f.style.pointerEvents='');save()};el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up)});
+ drag(e.querySelector('.bar'),(o,dx,dy)=>{w.x=o.x+dx;w.y=o.y+dy});
+ drag(e.querySelector('.rs'),(o,dx,dy)=>{w.w=Math.max(180,o.w+dx/w.s);w.h=Math.max(120,o.h+dy/w.s)});
+ e.addEventListener('pointerdown',()=>front(w),true);
+ e.addEventListener('wheel',ev=>{if(ev.shiftKey){w.s=Math.min(3,Math.max(.3,w.s*(ev.deltaY<0?1.08:.93)));paint(w);ev.preventDefault()}},{passive:false});
+ e.addEventListener('click',ev=>{const b=ev.target.closest('[data-b]');if(!b)return;const k=b.dataset.b;
+  if(k=='x'){e.remove();els.delete(w.id);S.wins=S.wins.filter(x=>x!=w);save()}
+  else if(k=='min')w.min=!w.min;else if(k=='full')w.full=!w.full;else if(k=='rot')w.ry=(w.ry+25)%75;
+  else if(k=='tab')open(w.url,'_blank','noopener');else if(k=='n')e.querySelector('.note').remove();paint(w)})}
+function url(u){u=u.trim();if(!u)return null;if(!/^https?:\/\//i.test(u))u='https://'+u;try{return new URL(u).href}catch(e){return null}}
+const act={
+ web(){const u=url(prompt('Website URL','https://en.wikipedia.org')||'');if(u){addWin({t:'web',url:u,title:new URL(u).host});if(!S.fav.includes(u)&&confirm('Save to favorites?')){S.fav.push(u);save()}}},
+ favs(){if(!S.fav.length)return msg('No favorites yet. Add a website first.');const i=prompt('Open favorite number:\n'+S.fav.map((f,i)=>(i+1)+'. '+f).join('\n'),'1');const u=S.fav[(+i||0)-1];if(u)addWin({t:'web',url:u,title:new URL(u).host})},
+ img(){$('#fi').click()},vid(){const u=prompt('Video file URL (mp4/webm), or cancel to pick a file');if(u)addWin({t:'vid',url:u,title:'Media'});else $('#fv').click()},
+ game(){addWin({t:'game',title:'Neon Catch',w:340,h:440})},
+ prev(){ws(-1)},next(){ws(1)},
+ tile(){const a=S.wins.filter(w=>w.ws==S.ws&&!w.full),n=a.length;a.forEach((w,i)=>{const t=(i-(n-1)/2)*.35;w.x=W()/2-w.w*w.s/2+Math.sin(t)*W()*.32;w.y=90+Math.abs(Math.sin(t))*60;w.ry=-Math.round(t*40);paint(w)})},
+ reset(){S.wins.filter(w=>w.ws==S.ws).forEach(w=>{w.s=1;w.ry=0;w.min=w.full=false;w.x=40;w.y=80;paint(w)})}};
+function ws(d){S.ws=(S.ws+d+3)%3;paintAll();msg('Workspace '+(S.ws+1))}
+$('#dock').onclick=e=>{const a=e.target.dataset.a;a&&act[a]()};
+$('#mn').onclick=()=>$('#dock').classList.toggle('h');
+$('#sb').onclick=()=>{const s=$('#set').style;s.display=s.display=='block'?'none':'block'};
+$('#fi').onchange=e=>[...e.target.files].forEach(f=>{const r=new FileReader();r.onload=()=>addWin({t:'img',url:r.result,title:f.name,w:300,h:300});r.readAsDataURL(f)});
+$('#fv').onchange=e=>{const f=e.target.files[0];f&&addWin({t:'vid',url:URL.createObjectURL(f),title:f.name})};
+$('#col').onchange=e=>document.documentElement.style.setProperty('--c',e.target.value);
+$('#zn').onchange=e=>$('#zone').style.display=e.target.checked?'':'none';
+$('#mir').onchange=e=>$('#v').style.display=e.target.checked?'':'none';
+function game(b,w){const c=document.createElement('canvas');c.width=300;c.height=400;b.appendChild(c);const x=c.getContext('2d');let px=150,sc=0,it=[],lives=5,hx=null;
+ c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();px=(e.clientX-r.left)/r.width*300});
+ gameCtl[w.id]=(cx)=>{const r=c.getBoundingClientRect();if(cx>r.left&&cx<r.right)px=(cx-r.left)/r.width*300};
+ const t=setInterval(()=>{if(!c.isConnected){clearInterval(t);delete gameCtl[w.id];return}
+  if(Math.random()<.04)it.push({x:Math.random()*280+10,y:0,v:2+Math.random()*2+sc/40});
+  x.fillStyle='#05060c';x.fillRect(0,0,300,400);x.shadowBlur=12;x.shadowColor='#0ff';x.fillStyle='#0ff';x.fillRect(px-30,380,60,8);
+  x.fillStyle='#b6f';x.shadowColor='#b6f';it=it.filter(o=>{o.y+=o.v;x.beginPath();x.arc(o.x,o.y,8,0,7);x.fill();
+   if(o.y>372&&o.y<390&&Math.abs(o.x-px)<36){sc++;return false}if(o.y>400){lives--;return false}return true});
+  x.shadowBlur=0;x.fillStyle='#fff';x.fillText('Score '+sc+'   Lives '+lives,8,16);
+  if(lives<=0){x.font='20px sans-serif';x.fillText('Game over: '+sc,90,200);x.font='10px sans-serif';if(!hx){hx=1;setTimeout(()=>{lives=5;sc=0;it=[];hx=null},2500)}it=[]}},16)}
+/* ---------- Hand tracking engine ---------- */
+const vid=$('#v'),hc=$('#hc'),g=hc.getContext('2d'),cur=$('#cur');
+const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let hl=null,H2=[{},{}],two=null,lastT=-1,cd=0;
+const fit=()=>{hc.width=W();hc.height=H()};fit();addEventListener('resize',fit);
+$('#cam').onclick=async()=>{$('#cam').disabled=true;msg('Requesting camera…');
+ try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480}});vid.srcObject=s;await vid.play()}
+ catch(e){msg('Camera blocked or unavailable ('+e.name+'). Mouse and touch still work.');$('#cam').disabled=false;return}
+ msg('Loading hand model…');
+ try{const m=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+  const f=await m.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  hl=await m.HandLandmarker.createFromOptions(f,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+  msg('Hand tracking live. Pinch to grab, two hands to resize, open palm for menu.');requestAnimationFrame(loop)}
+ catch(e){msg('Hand model could not load here (the host likely blocks the model download). Camera works; mouse/touch control stays active.')}};
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const ext=(l,t,p)=>l[t].y<l[p].y;
+function loop(){requestAnimationFrame(loop);if(!hl||vid.currentTime===lastT)return;lastT=vid.currentTime;
+ let r;try{r=hl.detectForVideo(vid,performance.now())}catch(e){return}
+ g.clearRect(0,0,hc.width,hc.height);const n=r.landmarks.length;$('#st').textContent='hands: '+n;$('#st').className=n?'on':'';
+ const sens=$('#sens').value/100,gain=$('#gain').value/10,pts=[];
+ r.landmarks.slice(0,2).forEach((raw,i)=>{const h=H2[i];
+  h.l=raw.map((p,k)=>{const o=h.l&&h.l[k],a=o?.5:1;return{x:o?o.x*a+(1-raw[k].x)*(1-a):1-raw[k].x,y:o?o.y*a+p.y*(1-a):p.y}});
+  const l=h.l,sz=D(l[0],l[9])||.1,pd=D(l[4],l[8])/sz;
+  h.pinch=h.pinch?pd<sens*1.3:pd<sens;
+  h.open=ext(l,8,6)&&ext(l,12,10)&&ext(l,16,14)&&ext(l,20,18)&&D(l[4],l[17])/sz>.9;
+  h.fist=!ext(l,8,6)&&!ext(l,12,10)&&!ext(l,16,14)&&!ext(l,20,18);
+  h.point=ext(l,8,6)&&!ext(l,12,10)&&!ext(l,16,14);
+  const cx=Math.min(1,Math.max(0,(((l[8].x+l[4].x)/2)-.5)*gain+.5))*W(),cy=Math.min(1,Math.max(0,(((l[8].y+l[4].y)/2)-.5)*gain+.5))*H();
+  h.cx=cx;h.cy=cy;pts.push(h);
+  const conf=r.handedness?.[i]?.[0]?.score||0;if(i==0)$('#conf').textContent='Confidence: '+Math.round(conf*100)+'%';
+  const col=getComputedStyle(document.documentElement).getPropertyValue('--c').trim();g.strokeStyle=col;g.fillStyle=h.pinch?'#7a3cff':'#0b1630';g.shadowColor=col;g.shadowBlur=10;g.lineWidth=2;
+  if($('#skel').checked){g.beginPath();CONN.forEach(([a,b])=>{g.moveTo(l[a].x*W(),l[a].y*H());g.lineTo(l[b].x*W(),l[b].y*H())});g.stroke()}
+  if($('#lm').checked)l.forEach(p=>{g.beginPath();g.arc(p.x*W(),p.y*H(),3.5,0,7);g.fill()})});
+ if(!n){cur.style.display='none';grabEnd(0);grabEnd(1);two=null;return}
+ const p0=pts[0];cur.style.display='block';cur.style.left=p0.cx+'px';cur.style.top=p0.cy+'px';cur.className=p0.pinch?'p':'';
+ for(const k in gameCtl)gameCtl[k](p0.cx);
+ pts.forEach((h,i)=>{
+  if(h.pinch&&!h.was){const el=document.elementFromPoint(h.cx,h.cy),bt=el&&el.closest('button');
+   if(bt&&!bt.closest('.win')||bt&&bt.closest('.bar'))bt.click();else{const w=hit(h.cx,h.cy);if(w){h.g={w,dx:h.cx-w.x,dy:h.cy-w.y};front(w);els.get(w.id).classList.add('grab')}}}
+  if(!h.pinch&&h.was)grabEnd(i);
+  if(h.pinch&&h.g&&!h.g.w.full&&!two){h.g.w.x=h.cx-h.g.dx;h.g.w.y=h.cy-h.g.dy;paint(h.g.w)}
+  h.was=h.pinch;
+  /* dwell-click when pointing */
+  if(h.point&&i==0){const el=document.elementFromPoint(h.cx,h.cy),bt=el&&el.closest('button');if(bt&&bt==h.dw){if(performance.now()-h.dt>700){bt.click();h.dt=performance.now()+900}}else{h.dw=bt;h.dt=performance.now()}}
+  /* open palm hold = menu; swipe = workspace */
+  const now=performance.now();
+  if(h.open){h.po=h.po||now;if(now-h.po>700&&!h.pm){h.pm=1;$('#dock').classList.toggle('h')}
+   (h.hist=h.hist||[]).push([now,h.cx]);h.hist=h.hist.filter(q=>now-q[0]<350);
+   const d=h.hist.length>3?h.hist[h.hist.length-1][1]-h.hist[0][1]:0;if(Math.abs(d)>W()*.4&&now>cd){cd=now+1000;h.hist=[];h.po=0;ws(d>0?1:-1)}}
+  else{h.po=0;h.pm=0;h.hist=[]}
+  /* fist held over window = close */
+  if(h.fist){const w=hit(h.cx,h.cy);if(w&&w==h.fw){if(now-h.ft>1500){h.ft=now+2000;const e=els.get(w.id);e.remove();els.delete(w.id);S.wins=S.wins.filter(x=>x!=w);msg('Window closed by fist hold')}}else{h.fw=w;h.ft=now}}});
+ /* two-hand resize: both pinching */
+ if(pts.length==2&&pts[0].pinch&&pts[1].pinch){const d=D({x:pts[0].cx,y:pts[0].cy},{x:pts[1].cx,y:pts[1].cy});
+  if(!two){const w=pts[0].g?.w||pts[1].g?.w||hit((pts[0].cx+pts[1].cx)/2,(pts[0].cy+pts[1].cy)/2);if(w)two={w,d,s:w.s,a:Math.atan2(pts[1].cy-pts[0].cy,pts[1].cx-pts[0].cx),ry:w.ry}}
+  else{const w=two.w;w.s=Math.min(3,Math.max(.3,two.s*d/two.d));w.ry=Math.max(-60,Math.min(60,two.ry+(Math.atan2(pts[1].cy-pts[0].cy,pts[1].cx-pts[0].cx)-two.a)*80));paint(w)}}
+ else{if(two)save();two=null}}
+function hit(x,y){let b=null;S.wins.forEach(w=>{if(w.ws!=S.ws||w.min)return;const e=els.get(w.id);if(!e)return;const r=e.getBoundingClientRect();if(x>r.left&&x<r.right&&y>r.top&&y<r.bottom&&(!b||w.z>b.z))b=w});return b}
+function grabEnd(i){const h=H2[i];if(h.g){els.get(h.g.w.id)?.classList.remove('grab');h.g=null;save()}}
+/* restore */
+const old=S.wins;S.wins=[];old.forEach(w=>{S.wins.push(w);build(w)});
+if(!S.wins.length)addWin({t:'game',title:'Neon Catch',w:340,h:440,x:60,y:80});
+paintAll();msg('Tap Menu → + Website to open a site. Tap "Start camera" for hand control.');
+</script></body></html>
